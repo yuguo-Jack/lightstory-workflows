@@ -52,5 +52,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     result = inspect(args.model.resolve())
     if args.output:
-        args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+        with args.output.open("x", encoding="utf-8") as out:
+            out.write(json.dumps(result, indent=2, ensure_ascii=False))
     print(json.dumps(result, indent=2, ensure_ascii=False))

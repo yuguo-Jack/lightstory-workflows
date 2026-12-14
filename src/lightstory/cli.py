@@ -24,7 +24,11 @@ def parser():
     prep=ws.add_parser('prepare');prep.add_argument('workflow');prep.add_argument('--overrides');prep.add_argument('--prefix');prep.add_argument('--out')
     m=sub.add_parser('models');ms=m.add_subparsers(dest='action',required=True)
     for action in ['plan','check','fetch']:
-        item=ms.add_parser(action);item.add_argument('--id',action='append',dest='ids');item.add_argument('--workflow');item.add_argument('--family')
+        item=ms.add_parser(action)
+        select=item.add_mutually_exclusive_group()
+        select.add_argument('--id',action='append',dest='ids')
+        select.add_argument('--workflow')
+        select.add_argument('--family')
         if action=='check':item.add_argument('--hash',action='store_true')
         if action=='fetch':item.add_argument('--acknowledge-license',action='store_true')
     ds=sub.add_parser('deps').add_subparsers(dest='action',required=True)
@@ -55,7 +59,23 @@ def project_init(cfg,args):
     for n in ['inputs','assets','planning','runtime','delivery']: (root/n).mkdir()
     source=cfg.repository/'skills'/('game-production-workflows' if args.kind=='game' else 'video-production-workflows')/'assets'
     for item in source.iterdir():
-        if item.is_file():shutil.copy2(item,root/'planning'/item.name)
+        if not item.is_file():
+            continue
+        destination=root/'planning'/item.name
+        if item.name=='shot-plan.json':
+            plan=read_json(item)
+            plan.update(project=args.name, brief='planning/production-brief.md',
+                        style_bible='planning/style-and-continuity.md')
+            write_new(destination,plan)
+        elif item.name=='project-state.json':
+            plan=read_json(item)
+            plan.update(project_id=args.name, project_name=args.name, project_root=str(root),
+                        assets_register='planning/asset-register.csv',
+                        acceptance_matrix='planning/acceptance-matrix.md')
+            plan['creative_context']['brief']='planning/project-brief.md'
+            write_new(destination,plan)
+        else:
+            shutil.copy2(item,destination)
     state={'schema_version':1,'project_id':args.name,'kind':args.kind,'root':str(root),'status':'not_started','requirements':[],
            'selected_assets':[],'pending_decisions':[],'evidence':[],'retained_caches':[],'next_action':'Read the project brief and relevant production Skill, then preserve user scope and start the applicable stage.'}
     write_new(root/'project.json',state)
@@ -79,7 +99,7 @@ def cleanup_inventory(cfg,raw):
 
 def execute(args,cfg):
     if args.command=='config':
-        file=Path(args.out).expanduser().absolute() if args.out else cfg.repository/'config/local.json'
+        file=Path(args.out).expanduser().absolute() if args.out else cfg.file
         write_new(file,read_json(cfg.repository/f'config/example.{args.template}.json'))
         return {'configuration':str(file),'next':'Edit paths/executables for this host; then run paths and doctor. No application or dependency was installed.'}
     if args.command=='paths':return cfg.summary()
@@ -93,7 +113,7 @@ def execute(args,cfg):
         return workflows.prepare(cfg,args.workflow,overrides=read_json(args.overrides) if args.overrides else None,prefix=args.prefix,out=args.out)
     if args.command=='models':
         items=models.selection(cfg,ids=args.ids,workflow=args.workflow,family=args.family)
-        if args.action=='plan':return {'weights':items,'total_known_bytes':sum(x.get('size') or 0 for x in items),'downloaded':False}
+        if args.action=='plan':return models.plan(cfg,items)
         if args.action=='check':return models.inspect(cfg,items,args.hash)
         if not(args.ids or args.workflow or args.family):raise ValueError('Select --id, --workflow or --family before downloading; no implicit full-library download')
         return [models.acquire(cfg,x,acknowledge_license=args.acknowledge_license) for x in items]
@@ -137,5 +157,5 @@ def main(argv=None):
         if value is not None:print(json.dumps(value,ensure_ascii=False,indent=2))
         if isinstance(value,dict) and (value.get('passed') is False or value.get('conflicts')):return 1
         return 0
-    except (OSError,ValueError,RuntimeError,StopIteration) as error:
+    except (OSError,ValueError,RuntimeError,StopIteration,subprocess.SubprocessError) as error:
         print(json.dumps({'error':str(error)},ensure_ascii=False),file=sys.stderr);return 1

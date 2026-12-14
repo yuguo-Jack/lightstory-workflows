@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 import time
 import urllib.request
+import psutil
 
 from owned_working_set import trim_owned_backend
 
-from lightstory.config import Config
+from lightstory.config import Config, read_json
+from lightstory.runtime import owned_listener
 _cfg = Config.load()
 ROOT = _cfg.state_root
 RUNTIME=ROOT/'runtime'
@@ -62,7 +64,16 @@ def pixal(prompt):
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8188);args=parser.parse_args()
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--port',type=int,default=8188)
+    parser.add_argument('--backend-pid',type=int)
+    args=parser.parse_args()
+    record=read_json(RUNTIME/'process.json')
+    if (args.backend_pid is not None and record['pid']!=args.backend_pid) or args.port!=record['port']:
+        raise RuntimeError('Guard does not match the recorded backend')
+    backend=psutil.Process(record['pid'])
+    if record.get('create_time') and abs(backend.create_time()-record['create_time'])>0.05:
+        raise RuntimeError('Recorded backend has exited')
     RUNTIME.mkdir(parents=True,exist_ok=True)
     lock=(RUNTIME/'memory_guard.lock').open('a+b');lock.seek(0);lock.write(b'0');lock.flush();lock.seek(0)
     try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
@@ -73,7 +84,7 @@ def main():
     except (OSError,ValueError):pass
     state={'pid':os.getpid(),'port':args.port,'owner':'lightstory memory_guard','reserve_commit_GiB':RESERVE_COMMIT,'reserve_RAM_GiB':RESERVE_RAM,'heavy_minimum_commit_GiB':HEAVY_MIN_COMMIT,'started_at':time.time(),'interrupts':previous.get('interrupts',0),'session_interrupts':0,'residency_reclaim_enabled':True,'residency_reclaim_RAM_trigger_GiB':8,'residency_trims':0}
     if previous.get('last_interrupt'):state['last_interrupt']=previous['last_interrupt']
-    while True:
+    while backend.is_running():
         now=time.time();sample=memory();state.update(sample,at=now)
         pressure=sample['commit_headroom_GiB']<RESERVE_COMMIT or sample['available_RAM_GiB']<RESERVE_RAM
         if pressure or now-last_queue>2:
@@ -91,7 +102,7 @@ def main():
                             and sample['commit_headroom_GiB']>=10 and now-last_trim>=4):
                         last_trim=now
                         try:
-                            event=trim_owned_backend(args.port,identifier)
+                            event=trim_owned_backend(record,identifier)
                             event.update(before_available_RAM_GiB=sample['available_RAM_GiB'],commit_headroom_GiB=sample['commit_headroom_GiB'])
                             with (RUNTIME/'memory_guard.events.jsonl').open('a',encoding='utf-8') as file:file.write(json.dumps(event,ensure_ascii=False)+'\n')
                             state['last_residency_trim']=event;state['residency_trims']+=1
@@ -99,6 +110,7 @@ def main():
                         except Exception as error:
                             state['last_residency_error']=str(error)
                     if (pressure or pending_expansion) and identifier!=last_id:
+                        owned_listener(_cfg,record)
                         call(url,'/interrupt',{})
                         event={'at':now,'prompt_id':identifier,'reason':'pagefile_resize_requires_restart' if pending_expansion else 'desktop_memory_reserve',**sample}
                         with (RUNTIME/'memory_guard.events.jsonl').open('a',encoding='utf-8') as file:file.write(json.dumps(event,ensure_ascii=False)+'\n')

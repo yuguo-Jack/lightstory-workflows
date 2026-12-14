@@ -52,6 +52,21 @@ def selection(cfg, *, ids=None, workflow=None, family=None):
     return rows
 
 
+def plan(cfg, items):
+    """Include original weights retained by conversions on a fresh install."""
+    by_id = {item["id"]: item for item in registry(cfg)}
+    selected = {item["id"] for item in items}
+    sources = []
+    for item in items:
+        if item.get("recipe") and item["source_id"] not in selected:
+            sources.append(by_id[item["source_id"]])
+            selected.add(item["source_id"])
+    total = sum(x.get("size") or 0 for x in items)
+    return {"weights": items, "total_known_bytes": total, "additional_sources": sources,
+            "fresh_install_known_bytes": total + sum(x.get("size") or 0 for x in sources),
+            "downloaded": False}
+
+
 def target(cfg, item):
     if item["target_root"] == "models":
         base = cfg.models
@@ -98,7 +113,7 @@ def acquire(cfg, item, *, acknowledge_license=False):
         raise ValueError("Missing HTTPS source or pinned SHA256")
     p.parent.mkdir(parents=True, exist_ok=True)
     partial = p.with_name(p.name + ".part")
-    if partial.is_symlink():
+    if partial.is_symlink() or (partial.exists() and partial.stat().st_nlink>1):
         raise ValueError("Refusing a linked partial file")
     size = partial.stat().st_size if partial.exists() else 0
     # A previous download may have finished before the final rename. Do not ask

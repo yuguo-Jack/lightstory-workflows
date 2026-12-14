@@ -20,7 +20,12 @@
 | `inspect media <文件> [--decode]` | FFprobe元数据和可选FFmpeg完整CPU解码 | 不生成新媒体；不替代观看、试听和内容检查 |
 | `blender ...` | 向Blender原生运行器传参数 | `--which`只定位；执行脚本将启动编辑器处理任务 |
 
-`runtime stop --cancel --apply`仅在已经决定取消托管后端队列时使用；默认有任务则保留并报错。安装冲突的原文件需要用户/维护者审阅处置，工具不自动改名搬走或覆盖。
+## 容易混淆的参数
+
+- `config init` 按 `--out`、全局 `--config`、`LIGHTSTORY_CONFIG`、仓库的 `config/local.json` 依次选用第一个指定的目标。可执行文件只写程序名时用 PATH，含目录的相对路径以配置文件所在目录为准。
+- `models plan/check/fetch` 每次选一种范围。可以重复 `--id`，也可以按一个 `--workflow` 或 `--family` 选择。`plan` 的 `total_known_bytes` 是所选文件大小之和，`fresh_install_known_bytes` 还计入首次转换需保留的原件 `additional_sources`。两者均未扣除已有文件，也不含运行缓存。
+- `install` 的预览用 `copy` 表示复制，用 `link` 表示链接。既有内容冲突时保留原件，先审阅差异。
+- 本工程启动的 ComfyUI 使用带显式端口的本机 HTTP 根地址，例如 `http://127.0.0.1:8188`。遇到启动中或探测超时时先检查已有进程和日志。停止前核对启动记录、实际监听进程和队列。配置地址改变、无法核实进程或读不到队列时，先排查原因，避免误停。`runtime stop --cancel --apply` 只用于明确取消已核实的托管队列。
 
 PowerShell习惯入口为`tools/start_comfy.ps1 -Profile Balanced`、`tools/stop_comfy.ps1`，默认执行对应服务操作；`-PlanOnly`只显示计划。它们复用同一CLI/配置，不是另一套启动管理器，不会因安装/迁移自动启动服务。
 

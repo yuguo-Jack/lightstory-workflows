@@ -16,7 +16,8 @@ from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import wave
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 REPO=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(REPO/'src'))
@@ -51,6 +52,32 @@ class HostTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):write_new(self.profile,{'bad':True})
         self.assertEqual(old,self.profile.read_bytes())
 
+    def test_named_config_and_relative_executable(self):
+        location=self.root/'config/alternate.json'
+        cfg=Config(self.root,location,{})
+        write_new(self.root/'config/example.posix.json',{'executables':{'blender':'../apps/blender'}})
+        cli.execute(cli.parser().parse_args(['--config',str(location),'config','init','--template','posix']),cfg)
+        self.assertTrue(location.exists())
+        self.assertFalse((self.root/'config/local.json').exists())
+        self.assertEqual(Config.load(location).executable('blender'),str(self.root/'apps/blender'))
+
+    def test_project_templates_reference_the_actual_project(self):
+        for kind,template in [('video','shot-plan.json'),('game','project-state.json')]:
+            name='demo-'+kind
+            args=cli.parser().parse_args(['project','init','--name',name,'--kind',kind])
+            root=Path(cli.project_init(self.cfg,args)['project'])
+            plan=json.loads((root/'planning'/template).read_text('utf-8'))
+            if kind=='video':
+                self.assertEqual(plan['project'],name)
+                refs=[plan['brief'],plan['style_bible']]
+            else:
+                self.assertEqual(plan['project_id'],name)
+                self.assertEqual(Path(plan['project_root']),root)
+                refs=[plan['creative_context']['brief'],plan['assets_register'],plan['acceptance_matrix']]
+            for ref in refs:
+                self.assertTrue((root/ref).is_file(),ref)
+            with self.assertRaises(FileExistsError):cli.project_init(self.cfg,args)
+
     def test_local_endpoint_and_path_escape_guards(self):
         self.data['services']={'comfyui_url':'http://example.org:8188'}
         with self.assertRaises(ValueError):_ = self.cfg.url
@@ -60,6 +87,19 @@ class HostTests(unittest.TestCase):
         value=audit.validate(self.cfg)
         self.assertTrue(value['passed'],value['errors'])
         self.assertEqual(value['UI_API_JSON_checked'],2*value['workflows'])
+
+    def test_workflow_pair_checks_links_uploads_and_node_requirements(self):
+        row=workflows.resolve(self.cfg,'Qwen-Image 2.1/02_单图编辑')
+        api=json.loads(workflows.api(self.cfg,row).read_text('utf-8'))
+        ui=json.loads((REPO/row['workflow']).read_text('utf-8'))
+        required=list({n['class_type'] for n in api.values()})
+        self.assertEqual(audit.workflow_errors(row,api,ui,required),[])
+        self.assertTrue(audit.workflow_errors(row,api,{'nodes':[],'links':[]},required))
+        self.assertTrue(audit.workflow_errors(row,[],ui,required))
+        self.assertTrue(audit.workflow_errors(row,api,ui,[]))
+        self.assertTrue(audit.workflow_errors(dict(row,required_uploads=[]),api,ui,required))
+        ui['links'][0][2]+=1
+        self.assertTrue(audit.workflow_errors(row,api,ui,required))
 
     def test_prepare_preserves_source_and_isolated_output(self):
         name='Qwen-Image 2.1/01_文生图';row=workflows.resolve(self.cfg,name);source=workflows.api(self.cfg,row)
@@ -71,11 +111,13 @@ class HostTests(unittest.TestCase):
         with self.assertRaises(ValueError):workflows.prepare(self.cfg,name,prefix='../other',out=self.root/'bad.json')
 
     def test_unbound_media_and_wrong_override_are_rejected(self):
+        with self.assertRaises(ValueError):workflows.prepare(self.cfg,'Qwen-Image 2.1/01_文生图',overrides=[],out=self.root/'bad.json')
         with self.assertRaises(ValueError):workflows.prepare(self.cfg,'Qwen-Image 2.1/02_单图编辑',out=self.root/'bad.json')
         with self.assertRaises(ValueError):workflows.prepare(self.cfg,'Qwen-Image 2.1/01_文生图',overrides={'not-a-node':{'seed':1}},out=self.root/'bad.json')
 
     def test_ui_install_conflicts_preserve_existing_files(self):
         destination=self.root/'native-ui';plan=install.ui(self.cfg,target=destination)
+        self.assertEqual({x['action'] for x in plan['plan']},{'copy'})
         self.assertFalse(destination.exists());self.assertFalse(plan['applied'])
         result=install.ui(self.cfg,target=destination,apply=True);self.assertTrue(result['applied'])
         row=workflows.catalog(self.cfg)[0];p=destination/row['model']/(row['function']+'.json')
@@ -109,6 +151,9 @@ class HostTests(unittest.TestCase):
             (folder/'reference.txt').write_text('Upstream resource preserved.','utf-8')
         target=self.root/'copied-skills'
         with patch.object(dependencies,'verify',return_value=True), patch.object(dependencies,'location',return_value=upstream), patch.object(Path,'symlink_to',side_effect=AssertionError('Copy mode attempted a symlink')):
+            preview=install.skills(self.cfg,target=target,upstream=True,copy=True)
+            self.assertEqual({x['action'] for x in preview['plan']},{'copy','assemble-then-copy'})
+            self.assertFalse(self.cfg.state_root.exists())
             result=install.skills(self.cfg,target=target,upstream=True,copy=True,apply=True)
         self.assertTrue(result['applied'])
         self.assertEqual(len(list(target.glob('*/SKILL.md'))),38)
@@ -130,6 +175,31 @@ class HostTests(unittest.TestCase):
         with dest.open('rb') as f:length=struct.unpack('<Q',f.read(8))[0];converted=json.loads(f.read(length));self.assertEqual(f.read(),payload)
         self.assertIn('layer.lora_A.weight',converted)
         with self.assertRaises(FileExistsError):models.normalize_next_scene(original,dest,models.sha(original))
+
+    def test_conversion_plan_accounts_for_retained_source_once(self):
+        source={'id':'original','size':100}
+        converted={'id':'converted','size':98,'recipe':'fixture','source_id':'original'}
+        with patch.object(models,'registry',return_value=[source,converted]):
+            plan=models.plan(self.cfg,[converted])
+            self.assertEqual(plan['additional_sources'],[source])
+            self.assertEqual(plan['fresh_install_known_bytes'],198)
+            self.assertEqual(models.plan(self.cfg,[source,converted])['fresh_install_known_bytes'],198)
+        with contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
+            cli.parser().parse_args(['models','fetch','--id','original','--family','other'])
+
+    def test_model_fetch_preserves_linked_partial(self):
+        item={'id':'fixture','target_root':'models','relative_path':'test/file.pt',
+              'source':'https://example.org/fixture','sha256':'0'*64}
+        p=models.target(self.cfg,item)
+        p.parent.mkdir(parents=True)
+        original=self.root/'shared'
+        original.write_bytes(b'shared data')
+        try:os.link(original,p.with_name(p.name+'.part'))
+        except OSError as exc:self.skipTest(str(exc))
+        with patch('urllib.request.urlopen') as network,self.assertRaisesRegex(ValueError,'linked partial'):
+            models.acquire(self.cfg,item,acknowledge_license=True)
+        network.assert_not_called()
+        self.assertEqual(original.read_bytes(),b'shared data')
 
     def test_resumable_download_checks_payload_and_preserves_existing(self):
         data=b'synthetic model fixture, not a real checkpoint'
@@ -178,6 +248,27 @@ class HostTests(unittest.TestCase):
         self.assertEqual(out['2'],graph['2']);self.assertTrue(out['1']['inputs']['image'].startswith('UPLOAD_'));self.assertEqual(api.read_bytes(),old)
         with self.assertRaises(FileExistsError):exporter.export(self.cfg,catalog,dst)
 
+    def test_snapshot_scrubs_nested_media_and_local_paths(self):
+        src=self.root/'native'
+        graph={'1':{'class_type':'Example','inputs':{
+            'group':'  '+json.dumps({'audio':'voice.m4a','still':'frame.exr'}),
+            'other':'/home/fixture/private folder/description',
+            'mac':'/Users/fixture/private folder/details',
+            'win':'X:/fixture/private folder/data',
+            'url':'https://example.org/docs',
+            'preview':'  data:image/png;base64,fixture'}}}
+        api=write_new(src/'api.json',graph)
+        catalog=write_new(src/'catalog.json',[{'model':'Test','function':'shot','api':str(api),
+                          'workflow':str(api),'status':'/home/fixture/old run'}])
+        out=self.root/'export'
+        exporter.export(self.cfg,catalog,out)
+        for path in out.rglob('*.json'):
+            self.assertNotIn('fixture',path.read_text('utf-8'))
+        clean=json.loads((out/'workflows/api/Test/shot.api.json').read_text('utf-8'))['1']['inputs']
+        self.assertEqual(clean['url'],'https://example.org/docs')
+        self.assertEqual(json.loads(clean['group']),{'audio':'UPLOAD_1.m4a','still':'UPLOAD_2.exr'})
+        self.assertEqual(json.loads(api.read_text('utf-8')),graph)
+
     def test_portal_blocks_config_traversal_and_links(self):
         repo=self.root/'public';(repo/'docs').mkdir(parents=True);(repo/'config').mkdir();(repo/'workflows').mkdir();(repo/'config/local.json').write_text('private','utf-8')
         cfg=Config(repo,self.profile,{})
@@ -218,11 +309,68 @@ class HostTests(unittest.TestCase):
             plan=runtime.start(self.cfg,'Conservative')
         popen.assert_not_called();self.assertIn('--disable-dynamic-vram',plan['command']);self.assertFalse(self.cfg.runtime.exists())
 
+    def test_start_reuses_verified_backend_and_does_not_duplicate_a_booting_process(self):
+        self.cfg.comfy.mkdir()
+        entry=self.cfg.comfy/'main.py'
+        entry.touch()
+        self.data['executables']={'comfyui_python':sys.executable}
+        ps=Mock(NoSuchProcess=ProcessLookupError,Error=OSError)
+        ps.Process.return_value.cmdline.return_value=[sys.executable,'-u',str(entry),'--port','8188']
+        with patch.dict(sys.modules,psutil=ps),patch.object(workflows,'http') as http,patch('subprocess.Popen') as start:
+            http.return_value={'system':{},'devices':[]}
+            self.assertTrue(runtime.start(self.cfg,apply=True)['reused'])
+            http.return_value={}
+            with self.assertRaises(ValueError):runtime.start(self.cfg,apply=True)
+            http.side_effect=TimeoutError()
+            with self.assertRaises(RuntimeError):runtime.start(self.cfg,apply=True)
+            record={'owner':'lightstory start','source':str(self.cfg.comfy),'port':8188,'pid':123}
+            write_new(self.cfg.runtime/'process.json',record)
+            http.side_effect=ConnectionRefusedError()
+            with self.assertRaisesRegex(RuntimeError,'still starting'):runtime.start(self.cfg,apply=True)
+            start.assert_not_called()
+
     def test_owned_backend_accepts_absolute_entry_and_checks_identity(self):
         command=[sys.executable,str(self.cfg.comfy/'main.py'),'--port','8188']
         self.assertTrue(runtime.backend_command_matches(command,self.cfg.comfy,8188))
         self.assertFalse(runtime.backend_command_matches(command,self.root/'unrelated',8188))
         self.assertFalse(runtime.backend_command_matches(command,self.cfg.comfy,8189))
+        self.assertFalse(runtime.backend_command_matches([sys.executable,str(self.root/'ComfyUI-backup/main.py'),'--port','8188'],self.cfg.comfy,8188))
+        self.assertFalse(runtime.backend_command_matches([*command[:-1],'8189','--seed','8188'],self.cfg.comfy,8188))
+
+    def test_stop_refuses_uncertain_queue_and_changed_endpoint(self):
+        record={'owner':'lightstory start','source':str(self.cfg.comfy),'port':8188,'pid':123,'create_time':10}
+        write_new(self.cfg.runtime/'process.json',record)
+        backend=Mock(pid=123)
+        backend.create_time.return_value=10
+        backend.cmdline.return_value=[sys.executable,str(self.cfg.comfy/'main.py'),'--port','8188']
+        backend.children.return_value=[]
+        ps=Mock(NoSuchProcess=ProcessLookupError,Error=OSError)
+        ps.Process.return_value=backend
+        ps.net_connections.return_value=[SimpleNamespace(pid=123,status='LISTEN',laddr=SimpleNamespace(ip='127.0.0.1',port=8188))]
+        with patch.dict(sys.modules,psutil=ps),patch.object(workflows,'http') as http,patch('subprocess.run') as run:
+            http.side_effect=TimeoutError('queue timeout')
+            with self.assertRaisesRegex(RuntimeError,'queue'):runtime.stop(self.cfg,apply=True)
+            http.side_effect=None
+            for payload in ({}, {'queue_running':[], 'queue_pending':None}, {'queue_running':[], 'queue_pending':[[1,'test']]}):
+                http.return_value=payload
+                with self.assertRaises(ValueError):runtime.stop(self.cfg,apply=True)
+            http.reset_mock()
+            self.data['services']={'comfyui_url':'http://127.0.0.1:8288'}
+            with self.assertRaises(ValueError):runtime.stop(self.cfg,apply=True,cancel=True)
+            http.assert_not_called()
+            backend.terminate.assert_not_called()
+            run.assert_not_called()
+            self.data.pop('services')
+            ps.net_connections.return_value[0].pid=999
+            ps.Process.side_effect=lambda pid: backend if pid==123 else Mock(parents=lambda:[])
+            with self.assertRaisesRegex(ValueError,'listener'):runtime.stop(self.cfg,apply=True,cancel=True)
+            http.assert_not_called()
+            backend.terminate.assert_not_called()
+            ps.net_connections.return_value[0].pid=123
+            http.return_value={'queue_running':[], 'queue_pending':[]}
+            ps.wait_procs.return_value=([backend],[])
+            self.assertTrue(runtime.stop(self.cfg,apply=True)['stopped'])
+            backend.terminate.assert_called_once_with()
 
     def test_registered_existing_dependency_is_reused_without_mutation(self):
         root=self.root/'existing-node';root.mkdir();(root/'node.py').write_bytes(b'fixture')
@@ -270,6 +418,41 @@ class HostTests(unittest.TestCase):
         requested={'1':{'class_type':'LoraLoaderModelOnly','inputs':{'lora_name':'fixture.safetensors'}}}
         self.assertFalse(checks.inspect_features(requested,{'outputs':{}},'',(64,64))['passed'])
         self.assertTrue(checks.inspect_features(requested,{'outputs':{}},'Model MiniMaxH3 prepared 8 patches attached',(64,64))['passed'])
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'),'Requires optional asset-checks')
+    def test_rig_requires_a_weighted_mesh_and_allows_static_props(self):
+        spec=importlib.util.spec_from_file_location('rig_inspector',REPO/'adapters/comfyui/runtime/inspect_rigged_glb.py')
+        rig=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rig)
+        path=self.root/'synthetic.glb'
+        payload=struct.pack('<3f4B4f',0,0,0, 0,0,0,0, 1,0,0,0)
+        doc={'asset':{'version':'2.0'},'buffers':[{'byteLength':len(payload)}],
+             'bufferViews':[{'buffer':0,'byteLength':len(payload)}],
+             'accessors':[{'bufferView':0,'byteOffset':offset,'count':1,'type':kind,'componentType':code}
+                          for offset,kind,code in [(0,'VEC3',5126),(12,'VEC4',5121),(16,'VEC4',5126)]],
+             'nodes':[{'name':'joint'}],'skins':[{'joints':[0]}]}
+
+        def check():
+            body=json.dumps(doc).encode()
+            body+=b' '*(-len(body)%4)
+            path.write_bytes(struct.pack('<4sIIII',b'glTF',2,28+len(body)+len(payload),len(body),0x4e4f534a)
+                             +body+struct.pack('<II',len(payload),0x004e4942)+payload)
+            return rig.inspect(path)['structural_pass']
+
+        self.assertFalse(check())
+        doc['nodes'].append({'mesh':0})
+        doc['meshes']=[{'primitives':[{'mode':0,'attributes':{'POSITION':0}}]}]
+        self.assertFalse(check())
+        doc['nodes'].append({'mesh':1,'skin':0})
+        attributes={'POSITION':0}
+        doc['meshes'].append({'primitives':[{'mode':0,'attributes':attributes}]})
+        self.assertFalse(check())
+        attributes['WEIGHTS_0']=2
+        self.assertFalse(check())
+        attributes['JOINTS_0']=1
+        self.assertTrue(check())
+        payload=struct.pack('<3f4B4f',0,0,0, 1,0,0,0, 1,0,0,0)
+        self.assertFalse(check())
 
     def test_media_probe_and_complete_decode_on_synthetic_audio(self):
         if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):self.skipTest('Optional FFmpeg tools unavailable')

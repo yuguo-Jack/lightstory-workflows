@@ -54,7 +54,7 @@ class Config:
         raw = self.data.get("paths", {}).get(key, default)
         return self.resolve_path(raw, "paths." + key)
 
-    def resolve_path(self, raw, label="path"):
+    def expanded_path(self, raw, label):
         if raw is None or raw == "":
             return None
         text = str(raw).replace("${REPO}", str(self.repository)).replace("${HOME}", str(Path.home()))
@@ -62,7 +62,11 @@ class Config:
         if re.search(r"\$\{[^}]+\}", text):
             raise ValueError(f"Unresolved variable in {label}: {raw}")
         p = Path(text).expanduser()
-        return (self.file.parent / p).resolve() if not p.is_absolute() else p.resolve()
+        return self.file.parent / p
+
+    def resolve_path(self, raw, label="path"):
+        path = self.expanded_path(raw, label)
+        return path.resolve() if path is not None else None
 
     def dependency_path(self, identifier):
         return self.resolve_path(self.data.get("dependency_paths", {}).get(identifier), "dependency_paths." + identifier)
@@ -115,7 +119,12 @@ class Config:
         raw = self.data.get("executables", {}).get(name, default)
         if not raw:
             return None
-        return shutil.which(str(raw)) or str(Path(str(raw)).expanduser())
+        text = str(raw)
+        if Path(text).name == text and not text.startswith(("${", "~")):
+            return shutil.which(text) or text
+        # A configured interpreter may be a virtual environment symlink. Keep
+        # its final component intact even when its target is system Python.
+        return os.path.abspath(self.expanded_path(text, "executables." + name))
 
     @property
     def url(self):

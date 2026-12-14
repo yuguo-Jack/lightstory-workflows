@@ -71,17 +71,33 @@ def inspect(path,source=None):
             att=p['attributes'];pos=g.accessor(att['POSITION'])
             sets=sorted(k for k in att if k.startswith('WEIGHTS_'))
             r={'node':node.get('name',ni),'vertices':len(pos),'positions_finite':bool(np.isfinite(pos).all()),'bounds_local':[pos.min(0).tolist(),pos.max(0).tolist()],'weight_sets':len(sets)}
-            if sets:
+            skin=node.get('skin')
+            joints_sets={k for k in att if k.startswith('JOINTS_')}
+            r['skin']=skin
+            r['binding_valid']=skin is None and not sets and not joints_sets
+            if (type(skin) is int and 0<=skin<len(skins) and 'WEIGHTS_0' in sets
+                    and {k.replace('WEIGHTS_','JOINTS_') for k in sets}==joints_sets):
                 weights=np.concatenate([g.accessor(att[k]) for k in sets],axis=1)
                 joints=np.concatenate([g.accessor(att[k.replace('WEIGHTS_','JOINTS_')]) for k in sets],axis=1)
-                sums=weights.sum(1);count=len(j['skins'][node['skin']]['joints'])
+                if weights.shape!=joints.shape or weights.shape!=(len(pos),4*len(sets)) or joints.dtype.kind!='u':
+                    prims.append(r)
+                    continue
+                sums=weights.sum(1);count=skins[skin]['joints']
                 r.update({'weights_finite':bool(np.isfinite(weights).all()),'weights_nonnegative':bool((weights>=-1e-7).all()),'unweighted_vertices':int((sums<1e-6).sum()),'max_weight_sum_error':float(np.abs(sums-1).max()),'max_influences':int((weights>1e-6).sum(1).max()),'invalid_joint_influences':int(((joints>=count)&(weights>1e-6)).sum())})
+                r['binding_valid']=(r['weights_finite'] and r['weights_nonnegative']
+                                    and r['max_weight_sum_error']<.001 and not r['unweighted_vertices']
+                                    and not r['invalid_joint_influences'])
             prims.append(r)
     for a in j.get('animations',[]):
         times=[g.accessor(s['input']).reshape(-1) for s in a.get('samplers',[])]
         animations.append({'name':a.get('name'),'channels':len(a.get('channels',[])),'duration':max((float(t[-1]) for t in times if len(t)),default=0),'max_key_count':max((len(t) for t in times),default=0),'times_monotonic':all(bool((np.diff(t)>=0).all()) for t in times),'values_finite':all(bool(np.isfinite(g.accessor(s['output'])).all()) for s in a.get('samplers',[]))})
     r={'path':str(g.path),'bytes':g.path.stat().st_size,'sha256':hashlib.sha256(g.path.read_bytes()).hexdigest(),'skins':skins,'primitives':prims,'animations':animations,'mesh_count':len(j.get('meshes',[])),'materials':len(j.get('materials',[])),'images':len(j.get('images',[]))}
-    r['structural_pass']=bool(skins) and all(p.get('weights_finite',True) and p.get('weights_nonnegative',True) and p.get('max_weight_sum_error',0)<.001 and p.get('unweighted_vertices',0)==0 and p.get('invalid_joint_influences',0)==0 and p['positions_finite'] for p in prims)
+    # Static props may accompany a rig, but cannot serve as its only evidence.
+    r['skinned_primitives']=sum(p['skin'] is not None and p['binding_valid'] for p in prims)
+    r['structural_pass']=(r['skinned_primitives']>0
+                          and all(p['binding_valid'] and p['positions_finite'] for p in prims)
+                          and all(s['joints']>0 and s['inverse_bind_count'] in (None,s['joints'])
+                                  and s['inverse_bind_finite'] is not False for s in skins))
     if source:
         a=GLB(source).signatures();b=g.signatures()
         def normalize_material(m):
@@ -107,5 +123,7 @@ def inspect(path,source=None):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('model');p.add_argument('--source');p.add_argument('--output');a=p.parse_args()
     r=inspect(a.model,a.source)
-    if a.output:Path(a.output).write_text(json.dumps(r,ensure_ascii=False,indent=2),encoding='utf-8')
+    if a.output:
+        with Path(a.output).open('x',encoding='utf-8') as out:
+            out.write(json.dumps(r,ensure_ascii=False,indent=2))
     print(json.dumps({k:v for k,v in r.items() if k not in ('primitives','skins')},ensure_ascii=False))

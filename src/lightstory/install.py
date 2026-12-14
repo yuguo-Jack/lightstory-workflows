@@ -26,6 +26,8 @@ def install_plan(pairs):
 
 
 def execute(plan, *, apply=False, copy=False):
+    if copy:
+        plan=[dict(x,action='copy') if x['action']=='link' else x for x in plan]
     if any(x["action"] == "conflict" for x in plan):
         return {"applied": False, "conflicts": [x for x in plan if x["action"] == "conflict"], "plan": plan}
     if apply:
@@ -93,9 +95,10 @@ def skills(cfg, *, agent="codex", target=None, upstream=False, apply=False, copy
         result=[]
         for p in sources:
             dst=root/p.name
-            result += install_plan([(p,dst)]) if p.exists() else [{"source":str(p),"target":str(dst),"action":"assemble-then-link" if not dst.exists() else "review-existing"}]
+            action='assemble-then-copy' if copy else 'assemble-then-link'
+            result += install_plan([(p,dst)]) if p.exists() else [{"source":str(p),"target":str(dst),"action":action if not dst.exists() else "review-existing"}]
         result += install_plan([(cfg.repository / 'skills/runtime-map.md', root / 'runtime-map.md')])
-        return {"applied":False,"plan":result}
+        return execute(result,copy=copy)
     return execute(install_plan([(p, root / p.name) for p in sources] + [(cfg.repository / 'skills/runtime-map.md', root / 'runtime-map.md')]), apply=apply, copy=copy)
 
 

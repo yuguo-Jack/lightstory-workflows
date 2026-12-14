@@ -22,7 +22,9 @@
 
 ## 开发检查
 
-当前版本的源码与宿主检查见[发布记录](evidence/release-checks.json)及仓库CI，与历史模型证据分别记录。
+[发布记录](evidence/release-checks.json)对应其中标明的版本和日期。当前源码以本次检查输出及相应提交的 CI 为准。
+
+`validate` 把目录中的每组平面 UI 画布和 API 图配对，核对节点编号与类型、插槽连线、素材占位符和节点需求登记。动态控件和 H3 时间线仍按[前端回读](helpers.md#apiui编写与前端回读)核实。本机状态、依赖缓存和临时测试目录不参与源码包检查。
 
 ```powershell
 python tools/lightstory.py validate

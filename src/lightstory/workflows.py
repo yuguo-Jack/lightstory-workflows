@@ -31,12 +31,28 @@ def http(cfg, route, data=None):
         return json.loads(body) if body else {}
 
 
+def queue_entries(queue):
+    """Reject an incomplete response instead of interpreting it as an idle backend."""
+    result=[]
+    for name in ("queue_running", "queue_pending"):
+        entries=queue.get(name) if isinstance(queue,dict) else None
+        if not isinstance(entries,list) or any(
+            not isinstance(x,list) or len(x)<2 or not isinstance(x[1],str) or not x[1] for x in entries
+        ):
+            raise ValueError(f"Invalid ComfyUI queue response: {name}")
+        result.append(entries)
+    return tuple(result)
+
+
 def status(cfg):
     result = cfg.summary()
     try:
         stats, queue = http(cfg, "/system_stats"), http(cfg, "/queue")
-        result.update(service_ready=True, system=stats.get("system"), devices=stats.get("devices"),
-                      running_prompt_ids=[x[1] for x in queue.get("queue_running", [])], pending=len(queue.get("queue_pending", [])))
+        running,pending=queue_entries(queue)
+        if not isinstance(stats,dict) or not isinstance(stats.get("system"),dict):
+            raise ValueError("Invalid ComfyUI system statistics")
+        result.update(service_ready=True, system=stats["system"], devices=stats.get("devices"),
+                      running_prompt_ids=[x[1] for x in running], pending=len(pending))
     except (OSError, ValueError) as error:
         result.update(service_ready=False, error=str(error))
     return result
@@ -46,7 +62,7 @@ def prepare(cfg, name, *, overrides=None, prefix=None, out=None):
     row = resolve(cfg, name)
     source = api(cfg, row)
     graph = copy.deepcopy(read_json(source))
-    changes = overrides or {}
+    changes = {} if overrides is None else overrides
     if not isinstance(changes, dict):
         raise ValueError("Overrides must be node_id -> input object")
     for identifier, values in changes.items():

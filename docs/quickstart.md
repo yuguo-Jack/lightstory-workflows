@@ -46,4 +46,4 @@ python tools/lightstory.py project init --kind video --name my-film
 python tools/lightstory.py project init --kind game --name my-game
 ```
 
-可用`--path`指定用户项目目录；已有目录不覆盖。新项目只是简报/状态/目录脚手架，不算已经制作成片/游戏。按任务规模裁剪文档，但保留素材、版本、未决问题、实际产物与下一步。
+可用 `--path` 指定新项目目录，已有目录不会被覆盖。视频从 `planning/shot-plan.json` 找到简报与风格表，游戏从 `planning/project-state.json` 找到简报、资产清单与验收矩阵。记录中的相对路径以项目根目录为准。初始化只建立资料和目录，后续按实际产物更新版本、未决问题与验收证据。

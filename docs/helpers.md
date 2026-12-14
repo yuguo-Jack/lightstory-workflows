@@ -21,6 +21,8 @@ python '<工程>/adapters/comfyui/runtime/inspect_rigged_glb.py' --help
 python -m lightstory blender '<工程>/adapters/blender/review_rig.py' -- --model '<GLB绝对路径>' --out '<项目>/runtime/rig-review' --motion --fps 30 --frames 150
 ```
 
+两个 GLB 检查脚本的 `--output` 都要求新文件路径。`inspect_rigged_glb.py` 的 `structural_pass` 至少需要一个实际绑定网格，检查关节索引、权重、顶点和可选逆绑定矩阵。允许同时存在未绑定的静态配件。验收时读取报告里的判断与各项数据，脚本退出成功只表示报告生成完成。角色变形和动画仍需在目标端复看。
+
 绑定检查组合已有rig/mesh QA、角度/姿态图、FBX导出和回读；需要实际Blender，可能消耗较多时间/内存，只按受影响资产调用。`--generic`是小角度通用烟雾测试，不是人体正确走路；`--motion`审查已有动画。FPS/帧数来自本片，不照抄150。静态模型的常规展示可直接用Blender asset-qa的review_shots和lighting/rendering模块，不沿用旧人物样例机位。
 
 ## API/UI编写与前端回读

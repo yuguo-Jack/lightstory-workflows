@@ -4,38 +4,19 @@ Uses the documented K32EmptyWorkingSet hint. Allocations and tensor values are
 preserved. No persistent working-set limit or system paging policy is changed.
 """
 import ctypes
-import json
-from pathlib import Path
 import time
-import urllib.request
-
-import psutil
 
 from lightstory.config import Config
-from lightstory.runtime import backend_command_matches
+from lightstory.runtime import owned_listener
+from lightstory.workflows import http, queue_entries
+
 _cfg = Config.load()
-ROOT = _cfg.state_root
-COMFY = _cfg.comfy
 
 
-def trim_owned_backend(port, prompt_id):
-    record = json.loads((ROOT / "runtime/process.json").read_text("utf-8-sig"))
-    if record.get("owner") != "lightstory start" or record.get("source") != str(COMFY) or record.get("port") != port:
-        raise RuntimeError("Process record does not identify our controlled ComfyUI")
-    listeners = [conn for conn in psutil.net_connections(kind="tcp")
-                 if conn.status == "LISTEN" and conn.laddr.port == port and conn.laddr.ip in ("127.0.0.1", "::1")]
-    if len(listeners) != 1 or listeners[0].pid is None:
-        raise RuntimeError("Controlled localhost listener cannot be identified uniquely")
-    process = psutil.Process(listeners[0].pid)
-    command = process.cmdline()
-    if not backend_command_matches(command, COMFY, port):
-        raise RuntimeError("Listener process is not this ComfyUI installation")
-    owner = psutil.Process(record["pid"])
-    if process.pid != owner.pid and owner.pid not in [parent.pid for parent in process.parents()]:
-        raise RuntimeError("Listener is not the recorded backend or its child")
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}/queue", timeout=3) as response:
-        queue = json.load(response)
-    if not any(job[1] == prompt_id for job in queue.get("queue_running", [])):
+def trim_owned_backend(record, prompt_id):
+    _, process = owned_listener(_cfg, record)
+    running, _ = queue_entries(http(_cfg, '/queue'))
+    if not any(job[1] == prompt_id for job in running):
         raise RuntimeError("The expected generation is not currently running")
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_bool, ctypes.c_ulong]
