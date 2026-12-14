@@ -1,4 +1,4 @@
 interface:
   display_name: "Game Production Workflows"
-  short_description: "Unify game design, art, UI and local production"
-  default_prompt: "Use $game-production-workflows to refine my gameplay and art goals, route design, UI and asset work to the right skills, and build and test my game with the local tools."
+  short_description: "从可玩灰盒到正式构建，制作、改进并试玩 Web 或 Unreal 游戏"
+  default_prompt: "用 $game-production-workflows 按我的玩法与参考制作游戏，先用真实操作验证核心循环，再完成约定内容、打包和试玩。"

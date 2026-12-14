@@ -24,7 +24,16 @@
 python -B -X utf8 '${SKILLS_ROOT}\video-production-workflows\scripts\media_qc.py' '${PROJECTS_ROOT}\film\exports\final.mp4' --expected-size 1920x1080 --expected-fps 24 --require-audio --decode --count-frames --out '${PROJECTS_ROOT}\film\qa\final-media.json'
 ```
 
-可选 `--audio-stats` 测量响度，不改变文件。无声片去掉 `--require-audio`。报告成功只表示所请求的技术检查通过；不代表没有口型、叙事或审美问题。
+已有[单主轨镜头表](editing.md#单主轨预检)时，直接对照本版尺寸、帧率与解码帧数。以下示例用于要求恒定帧率且首音轨应有声音的成片。
+
+```powershell
+python -B -X utf8 '${SKILLS_ROOT}/video-production-workflows/scripts/media_qc.py' '<项目>/exports/final.mp4' --plan '<项目>/edit/shot-plan.json' --check-cfr --require-sound --decode
+```
+
+- `--plan` 先校验时间线并启用解码计帧，替代手填尺寸、帧率和帧数。单独指定 `--expected-duration` 可额外核对视频流时长，默认容差取一帧与 0.05 秒中的较大值，严格规格另传 `--duration-tolerance`。音轨和封装时长另看报告。
+- `--check-cfr` 扫描实际视频流的逐帧显示时间戳，按指定帧率或平均帧率检查间隔与累计偏差，允许流时间基的整数舍入。至少两帧。不能据此排除重复画面、补帧瑕疵或声音漂移。
+- `--require-audio` 只查音轨存在。`--audio-stats` 只读测量第一音轨的响度与真峰值。`--require-sound` 同时要求存在且真峰值可测，可拦截全数字静音。微弱噪声也可能通过，语音内容、声道和同步仍需试听。无声交付不加这两项强制参数。
+- 退出 0 表示所请求技术检查通过，1 表示检测到不符，2 表示参数、计划或工具执行出错。保留报告中的未测项。长片可调整单进程 `--timeout`，每次 `--out` 用新的绝对路径。
 
 **逐镜/接点**：播放实际运动，不只看抽帧。重点检查身份/服装、手指和持物、脚底/重心、遮挡顺序、背景几何、文字、小结构、脸修边界、闪烁/鬼影、镜头速度与接缝。高速/接触镜头可逐帧回看；长镜头查每段接点前后完整动作及声音。
 
@@ -50,5 +59,7 @@ python -B -X utf8 '${SKILLS_ROOT}\video-production-workflows\scripts\media_qc.py
 ## 交付清单
 
 按请求提供最终视频、封面、字幕/无字版、必要音轨、可编辑工程及引用媒体；不是每次强制交付所有项。说明真实生成/交付规格、使用的关键流程、已解决及仍存限制。发布、账号上传和外部发送须有相应授权，制作完成不自动等于发布。
+
+多规格交付按文件分别登记剪辑版本、画幅、声音/字幕版本和报告。横版通过后，竖版仍要检查重构图、字幕安全区与动作裁切。若请求并已授权发布，发布后从实际观看入口验证首次播放、声音、拖到中段/尾段、重开和窄屏。遇到网页能打开但视频不播，核对媒体地址、实际响应内容、类型、请求范围和播放器解码错误。区分本地文件、已部署、远端实际可播三种结果。
 
 交付后按 [项目与收尾](project-operations.md) 完成缓存处理，保留足够复现和返工的记录；若还有返工计划，说明保留哪组缓存及用途。

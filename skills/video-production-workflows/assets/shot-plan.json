@@ -11,7 +11,8 @@
     },
     "color": "SDR Rec.709",
     "target_duration_seconds": null,
-    "duration_requirement": "exact_or_range_from_user",
+    "duration_requirement": null,
+    "duration_range_seconds": null,
     "duration_tolerance_seconds": null
   },
   "brief": "brief/production-brief.md",
@@ -71,9 +72,12 @@
         "duration_frames": 96,
         "source_in_frame": null,
         "source_out_frame_exclusive": null,
+        "source_total_frames": null,
         "handle_head_frames": 0,
         "handle_tail_frames": 0,
         "source_fps": null,
+        "speed": 1,
+        "overlap_frames": 0,
         "transition": "cut"
       },
       "previs": null,
@@ -135,7 +139,7 @@
     "note": "Track the same crop, frame window and time base as source/mask; the execution skill specifies the current model's required encoding and binding."
   },
   "record_rule": "Trim unused fields for small projects. This is an orchestration/selection record, not a model request schema. The execution skill returns the real request, result record and reference bindings; technical success does not select a take automatically.",
-  "timing_rule": "Edit frames use delivery FPS. Source in/out frames use actual source FPS; resampling or speed changes must be explicit. Actual model output can differ from requested duration. Control streams must share the selected source frame window and coordinate transform.",
+  "timing_rule": "Main picture in edit order, zero-based [in, out). Start, duration and incoming overlap use delivery FPS. Source range, total and handles use the selected source FPS. Speed is a constant playback multiplier. Control streams must match source window and coordinates. Generated duration can differ from the request.",
   "exports": [],
   "retained_cache_groups": [],
   "cleanup_record": null,
