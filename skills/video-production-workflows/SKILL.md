@@ -31,12 +31,13 @@ metadata:
 | 当前需要 | 阅读/调用 |
 |---|---|
 | 剧本拆解、时长、镜头覆盖、人物/场景连续性 | [前期与分镜](references/preproduction.md)，[连续性模板](assets/style-and-continuity.md) |
+| 品牌产品、叙事动画、MV、纸艺解说、手绘实拍或游戏片头 | 按需选一项[类型技能](references/h3-skill-adaptation.md)。把方法用于分镜和选片，再决定各镜头采用实拍、CG、代码或模型 |
 | 概念美术、角色/场景/道具定稿、分镜图、首尾帧、静帧修复 | [生图模型与视觉开发](references/image-development.md) + Qwen 对应工作流 |
 | 按镜头选择文生/图生/视频编辑/CG/合成，并判断本机缺口 | [制作路线与能力覆盖](references/production-routing.md) |
 | 把镜头意图写成对应画布的有效提示、生成前审查与结果返工 | [提示词编写与检查](references/prompt-direction.md)；模型语法/字段继续交给专用提示技能和Comfy执行层 |
-| 选择 H3 类型技能、处理 Hub 与本机的差异 | [类型技能及本机适配](references/h3-skill-adaptation.md)；只加载最相关的一项 |
+| 精确动态图形、网页演示、程序化三维镜头 | [图形与代码动画](references/production-routing.md#图形与代码动画)，按需用 `hyperframes:hyperframes`、GSAP 或 Three.js |
 | 文/图/首尾帧/参考视频、长镜头、LoRA、精修 | `$h3-prompt-writing` + [H3 生成与返工](references/h3-production.md) + ComfyUI 对应功能 |
-| 高要求相机路径、动作节奏、遮挡或接触 | `$blender-core` + [白模与运镜预演](references/blender-previs.md)；RGB软参考或H3 Fun深度/姿态逐帧结构分支按需选择 |
+| 高要求相机路径、动作、接触或物理模拟 | `$blender-core` → [预演或正式 CG](references/blender-previs.md)。要求精确几何和动作时直接渲染，生成镜头按需输出结构参考 |
 | 真人表演转可编辑人形动作，再用于CG/预演 | `$blender-core` → `blender-motion-capture`；先核对许可与输入条件，再做动作/接触审查 |
 | 参考 Flova 风格方法 | [Flova 参考与风格转译](references/style-reference.md)；只参考，不安装、不依赖其云端模型 |
 | 配音、表演、音乐、声音设计与字幕 | [声音制作](references/audio.md)，按需调用本地 TTS/Music |
@@ -53,7 +54,7 @@ metadata:
 2. **按需定稿视觉**，先复用已选资产，需要时用 Qwen 定稿角色、服装、道具、场景与构图关键帧。可用 Fun 边缘/深度保布局、Next-Scene 探索下一机位。逐镜检查身份、比例、数量、光影和运动空间，分镜图与真实结束帧分开记录。
 3. **先做能从头播到尾的版本**，新叙事或复杂片段配临时对白或主音乐做动态分镜，已有素材可直接粗剪。按[镜头表](assets/shot-plan.json)或等价记录保留整数帧、真实源范围和选片。用[剪辑复看](references/editing.md#粗剪复看与取舍)确认节奏，单主轨可用 [check_timeline.py](scripts/check_timeline.py) 预查接点与时长。
 4. **用最难的镜头与接点试片**，按镜头选文生、首尾帧、多参考、编辑、确定性 CG 或合成，记录实际耗时和资源。首次采用或关键格式/工具变化时，用代表样片走完导入、声音、必要后期、导出和目标播放器的[完整链路校准](references/finishing.md#批量前的完整链路校准)。未变化的可靠结果沿用。
-5. **逐镜制作和选片时**，把已选类型或风格方法落实到提示正文。H3 读对应模式指南，ComfyUI 执行者核对生效字段再提交。保留实际参考、种子、请求、输出时长与选片原因。连续长镜头先查少量实际接点。失败时定位原因，调整有效变量或采用可控替代，不无限重复失败请求或默默省略关键内容。
+5. **逐镜制作和选片时**，把选定的风格与动作落实到素材选择、镜头调度或动画时间线，保留来源、实际时长与选片原因。使用生成模型时再展开提示正文，H3 读对应模式指南，ComfyUI 执行者核对生效字段并保留实际参考、种子和请求。连续长镜头先查少量实际接点。失败时定位原因，调整有效变量或采用可控替代，不默默省略关键内容。
 6. **精剪时**先解决叙事、动作、节奏与主声音，再做跟踪、动态遮罩、CG、修复、调色、混音、字幕与包装。按[镜头交接与回套](references/editing.md#镜头交接与回套)核对入出点、版本与前后接点。局部返工只更新受影响依赖。
 7. **导出后**用 [media_qc.py](scripts/media_qc.py) 或等价工具核对实际文件。按[验收表](assets/acceptance-checklist.md)检查运动、接点、口型、声音并完整播放。按请求交付成片、可编辑工程及引用素材，注明生成与导出规格、测试范围和剩余限制。缺素材、权限或能力时继续独立工作，说明未完成项并按[收尾规则](references/project-operations.md)保留必要记录。
 

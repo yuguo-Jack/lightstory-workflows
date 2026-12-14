@@ -63,6 +63,8 @@
 
 有连续逐帧数据时，可按原顺序导出 UTF-8 CSV，每行一个间隔，默认列名 `frame_ms`，单位毫秒。用已有分析器也可。例中 60 是项目目标示例。
 
+采集器提供逐帧递增的整数编号时加 `--frame-column frame`，将 `frame` 换成实际列名。跳号、重复或倒序会报出行号，先定位缺样或分段原因，再分开统计。没有帧号时脚本只按相邻行统计，不能证明采集连续。不要用重排后的行号掩盖断点。
+
 ```powershell
 python -B -X utf8 '${SKILLS_ROOT}/game-production-workflows/scripts/frame_pacing.py' '<项目>/tests/evidence/traversal.csv' --column frame_ms --target-fps 60
 ```

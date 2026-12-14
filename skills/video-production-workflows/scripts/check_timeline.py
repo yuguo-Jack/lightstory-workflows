@@ -57,7 +57,7 @@ def check_source(edit, duration, fps, warnings):
             raise ValueError(f"source spans {expected} delivery frames at this speed, edit uses {duration}")
 
 
-def check_duration(delivery, seconds):
+def check_duration(delivery, seconds, *, subject="edit", rounding=0):
     target = delivery.get("target_duration_seconds")
     bounds = delivery.get("duration_range_seconds")
     tolerance = delivery.get("duration_tolerance_seconds")
@@ -71,14 +71,14 @@ def check_duration(delivery, seconds):
     if target is not None:
         target = ratio(target, "target_duration_seconds")
         margin = ratio(tolerance if tolerance is not None else 0, "duration_tolerance_seconds", allow_zero=True)
-        if abs(seconds - target) > margin:
-            raise ValueError(f"edit lasts {seconds}s, expected {target}s ±{margin}s")
+        if abs(seconds - target) > margin + rounding:
+            raise ValueError(f"{subject} lasts {seconds}s, expected {target}s ±{margin}s")
     if bounds is not None:
         if not isinstance(bounds, list) or len(bounds) != 2:
             raise ValueError("duration_range_seconds must be [min, max]")
         low, high = (ratio(t, "duration_range_seconds", allow_zero=True) for t in bounds)
-        if not low <= seconds <= high:
-            raise ValueError(f"edit lasts {seconds}s, outside [{low}, {high}]s")
+        if not low - rounding <= seconds <= high + rounding:
+            raise ValueError(f"{subject} lasts {seconds}s, outside [{low}, {high}]s")
 
 
 def check_plan(plan):
@@ -122,8 +122,11 @@ def check_plan(plan):
         previous_start, previous_end, end = start, end, start + duration
     seconds = end / fps
     check_duration(delivery, seconds)
+    constraints = {key: delivery[key] for key in ("target_duration_seconds", "duration_tolerance_seconds",
+                                                 "duration_range_seconds") if delivery.get(key) is not None}
     return {"ok": True, "scope": "main picture timing only, no media or content review",
             "shots": len(shots), "frames": end, "fps": str(fps), "seconds": float(seconds),
+            "duration_constraints": constraints,
             "width": integer(delivery.get("width"), "delivery.width", 1),
             "height": integer(delivery.get("height"), "delivery.height", 1), "warnings": warnings}
 

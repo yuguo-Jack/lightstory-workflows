@@ -2,7 +2,7 @@
 name: game-production-workflows
 description: 按用户的玩法和美术目标制作、续作或改进游戏，适用于 Web / Unreal 选路、可玩原型、手感与关卡迭代、跨工具资产接入、性能诊断及打包试玩。单个模型操作交对应执行技能。
 metadata:
-  version: "1.6.0"
+  version: "1.6.1"
   environment_checked: "2026-10-30"
   workflow_reviewed: "2026-12-14"
 ---
@@ -42,7 +42,7 @@ metadata:
 
 | 当前工作 | 执行入口与参考 |
 |---|---|
-| Web/Unreal路线选择、Web接管和跨端资产边界 | [运行路线选择](references/runtime-selection.md)；Web使用 `game-studio:game-studio` |
+| Web/Unreal 路线选择、Web 接管和跨端资产边界 | [运行路线选择](references/runtime-selection.md)。Web 选型或跨模块工作用 `game-studio:game-studio`，任务明确时直接进入对应专项 |
 | 工具职责、素材制作方法、共享源资产与目标版本 | [资产生产与分工](references/asset-production.md) |
 | 核心循环、玩家决策、进度/难度、灰盒设计假设 | [Game Design Theory](../game-design-theory/SKILL.md)（`$game-design-theory`）；[设计与审美输入](references/design-and-art.md) |
 | 控制响应、动作接触、事件反馈与手感打磨 | [操作手感与反馈](references/game-feel.md)，协调既定UE/Web、动画、相机、音画和UI；从灰盒到切片建立配方，再按影响回归 |
@@ -61,7 +61,7 @@ metadata:
 | 子任务交接、文件组织、续作、授权、资源调度、缓存清理 | [项目运行与收尾](references/project-operations.md) |
 | 文档和经验来源、适用版本 | [来源与维护](references/sources.md) |
 
-Web 由 **Game Studio** 选择 Phaser、Three.js 或 React Three Fiber 及对应资产、UI、试玩技能，沿用项目目标和本地素材约定。UE 使用 **Unreal Engine Skills for Codex** 的 `unreal-mcp`，先只读核实目标项目，未连接时按其 setup/operations 排查。不为方法论创建 UE 的 AgentSkill UAsset。
+Web 沿用现有框架与素材约定，正式构建用 `game-studio:game-playtest` 试玩。UE 使用 **Unreal Engine Skills for Codex** 的 `unreal-mcp`，先只读核实目标项目，未连接时按其 setup/operations 排查。不为方法论创建 UE 的 AgentSkill UAsset。
 
 ## 版本与空间
 

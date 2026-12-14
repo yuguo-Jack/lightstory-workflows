@@ -14,6 +14,7 @@
 | 配音 | Ming-3.0-TTS Tiny INT8 | 内置、设计音色、参考音色、表演、多角色；试听才判断音色和情绪 |
 | 配乐/演唱 | MiniMax Music 3 INT8 | 纯音乐或歌词歌曲；不是精准拟音器，也非无限无缝配乐系统 |
 | 白模预演/CG | Blender 5.2.2 LTS，`$blender-core` | 相机、布景、动作、灯光、渲染/合成；按需加载 animation/rendering/simulation 等模块 |
+| 图形与代码动画 | 可选 HyperFrames 插件、项目 CLI 与本地渲染依赖 | 按[所需专项](production-routing.md#图形与代码动画)定位，用当前工程的字体、媒体与场景做短段试渲染 |
 | 本地剪辑 | `${CAPCUT_EXE}` | 配置后核对安装与桌面控制能力；不假定存在本地草稿写入API |
 | CapCut 云剪辑 | CapCut 插件 | 可上传、组装、字幕、素材、STDraft 协作保存；不等于编辑桌面草稿或已经导出 |
 | 技术处理 | PATH 上 `ffmpeg` / `ffprobe` | 代理、转码、抽帧、波形/响度检查、确定性拼接；实际配置以本机帮助为准 |

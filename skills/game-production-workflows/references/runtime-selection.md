@@ -19,7 +19,7 @@ Web可以有高品质美术、物理和完整游戏；Unreal也不保证自动�
 
 ## Web交给Game Studio接管
 
-读当前已安装 `game-studio:game-studio`，保留一份简报、需求和当前状态，由它分配具体执行技能：
+需要选型或协调多个模块时读 `game-studio:game-studio`。框架和问题已明确就直接读对应专项，沿用原工程和[设计模块的决定](design-and-art.md#子技能调用与结果回接)。
 
 - 架构/模拟状态、输入、存档和资源边界：`game-studio:web-game-foundations`。
 - 2D：`game-studio:phaser-2d-game`。
@@ -29,11 +29,11 @@ Web可以有高品质美术、物理和完整游戏；Unreal也不保证自动�
 - 精灵条、锚点/尺度规范：`game-studio:sprite-pipeline`。
 - UI和试玩：`game-studio:game-ui-frontend`、`game-studio:game-playtest`。
 
-这里“接管”是实际调用Game Studio及其专项技能继续完成Web游戏，不能只读其文档后仍按UE流程推进。它不要求创建新聊天或多个Agent。总入口继续负责目标、素材约定和交付完整性；不要另起一套矛盾计划。
+例如已有 Phaser 游戏在关闭背包后不能移动，先用 `game-studio:game-playtest` 复现并记录关闭前后的焦点、按键和游戏状态。焦点滞留查 `game-studio:game-ui-frontend`，场景未恢复输入查 `game-studio:phaser-2d-game`。只有关闭后的预期行为不明确时才回到 `game-ui-design` 澄清交互。修复后用原操作和连续开关复测。Canvas/WebGL 同时保留实机画面，DOM 变化无法证明角色已经移动。
 
 交接至少携带：用户目标与未改动的玩法/审美要求、选路理由、项目/代码位置及现有状态、所选Web框架、输入/存档/性能和交付目标、已有素材清单、尚缺素材与制作分工、当前未通过项及下一步；已有[手感配方](game-feel.md)与适用的[联机契约](multiplayer.md)也随项目传入，不由Web接管重置。同时传递[周期空间管理](project-operations.md)的检查间隔、预警值、临时目录归属、上次检查与保留缓存用途。新项目由Game Studio建立对应Web工程；已有项目按其当前结构继续。Web接管不取消制作期间清理要求。
 
-执行链为：总入口选路 → 调用`game-studio:game-studio` → 相关运行时/UI/资产/试玩技能实施 → 遇到素材需求按约定调用ComfyUI/Blender等 → 将验收素材接回Web工程 → 正式构建和试玩 → 总入口核对整体验收与收尾。接管后不因素材来自本地就绕回UE；原生路线继续走UE执行层。
+运行时、UI 和资产专项完成后，把实际产物接回同一个 Web 工程，按[路线对应验收](#路线对应验收)运行正式构建。总入口核对整体验收与收尾。已有素材依照目标端要求派生，素材来源不改变运行路线。
 
 Game Studio默认浏览器2D使用Phaser；明确3D后再选Three/R3F。只加载有关技能。它的默认生图后端不强制替换本项目已经选定的本机Qwen/Pixal链：实际生成按用户选择执行，可借精灵规范化、资产优化和QA方法。插件脚本是否能直接接当前素材应实际检查，不把调用技能当作所有接口已适配。
 

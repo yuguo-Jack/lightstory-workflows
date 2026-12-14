@@ -6,6 +6,7 @@
 
 - [MiniMax-AI/MiniMax-H3 Skills](https://github.com/MiniMax-AI/MiniMax-H3/tree/199b7d0e1fd95e7b3eafa8c15eca692534142427/skills)：固定提交`199b7d0e1fd95e7b3eafa8c15eca692534142427`。官方创作正文外部取得，运行映射独立组装，调用关系见[h3-skill-adaptation.md](h3-skill-adaptation.md)。
 - ComfyUI模型执行、权重、当前画布和限制见`comfyui-local-workflows`；Blender由`blender-core`及动画/渲染/仿真模块承接。
+- HyperFrames 的合成、动画与 CLI 参考当前插件专项。仓库内的[产品片工程](../../../media/product-film/README.md)记录了 Three.js 场景、依赖版本、试渲染与导出方法。新片按[镜头要求](production-routing.md#图形与代码动画)选用。
 - CapCut云端与本地桌面路线按当前插件/桌面能力分别执行，工具规则以正在使用的版本为准，保存草稿与导出成片分开验收。
 - Flova仅作可选风格参考，阅读入口与可用范围见[style-reference.md](style-reference.md)，不安装为系统必需Skill。
 

@@ -30,7 +30,8 @@ python -B -X utf8 '${SKILLS_ROOT}\video-production-workflows\scripts\media_qc.py
 python -B -X utf8 '${SKILLS_ROOT}/video-production-workflows/scripts/media_qc.py' '<项目>/exports/final.mp4' --plan '<项目>/edit/shot-plan.json' --check-cfr --require-sound --decode
 ```
 
-- `--plan` 先校验时间线并启用解码计帧，替代手填尺寸、帧率和帧数。单独指定 `--expected-duration` 可额外核对视频流时长，默认容差取一帧与 0.05 秒中的较大值，严格规格另传 `--duration-tolerance`。音轨和封装时长另看报告。
+- `--plan` 校验主轨并启用解码计帧，替代手填尺寸、帧率和帧数。若镜头表指定了时长目标与容差或范围，同一约定还会检查成片的封装总时长，捕获画面结束后音轨拖长等问题。封装时长不可读时该项失败。只计入探测值的微秒舍入，编码填充等容差按交付约定写入镜头表。
+- 镜头表未约定时长时，封装与计划画面相差超过一帧会提示复核。另传 `--expected-duration` 检查视频流时长，默认容差取一帧与 0.05 秒中的较大值，严格规格另传 `--duration-tolerance`。检查各轨起止与同步仍需回看和试听。
 - `--check-cfr` 扫描实际视频流的逐帧显示时间戳，按指定帧率或平均帧率检查间隔与累计偏差，允许流时间基的整数舍入。至少两帧。不能据此排除重复画面、补帧瑕疵或声音漂移。
 - `--require-audio` 只查音轨存在。`--audio-stats` 只读测量第一音轨的响度与真峰值。`--require-sound` 同时要求存在且真峰值可测，可拦截全数字静音。微弱噪声也可能通过，语音内容、声道和同步仍需试听。无声交付不加这两项强制参数。
 - 退出 0 表示所请求技术检查通过，1 表示检测到不符，2 表示参数、计划或工具执行出错。保留报告中的未测项。长片可调整单进程 `--timeout`，每次 `--out` 用新的绝对路径。

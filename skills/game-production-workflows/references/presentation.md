@@ -2,7 +2,7 @@
 
 ## UI/UX 与可理解性
 
-界面规划、信息层级、屏幕/状态流与输入适配调用 [Game UI Design](../../game-ui-design/SKILL.md)，视觉规范沿用项目美术方向；执行继续沿已选路线。Web使用 Game Studio 的 `game-ui-frontend` 与实际运行时，之后用 `game-playtest` 检查；以下UMG/CommonUI属于UE分支。
+界面规划、信息层级、屏幕状态与输入适配调用 [Game UI Design](../../game-ui-design/SKILL.md)，视觉规范沿用项目美术方向。Web 用 `game-studio:game-ui-frontend` 接入实际运行时，再用 `game-studio:game-playtest` 检查。以下 UMG/CommonUI 属于 UE 分支。
 
 UI 使用 UE 的 UMG/CommonUI 等适合项目的工具；CommonUI 不是所有小项目都必需。整理主菜单、暂停、设置、HUD、目标/交互提示、失败/完成、载入和错误状态。只实现适用项，但所有可见按钮都要真实有效。
 

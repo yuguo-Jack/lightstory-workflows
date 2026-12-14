@@ -7,7 +7,8 @@ Skill提供执行规范，实际工具来自当前代理客户端、安装应用
 | Codex Skills | 原生用户Skill目录，通过本工程installer链接 | 新会话读取Skill及其依赖 | 保留安装冲突并审阅，不覆盖 |
 | Claude Skills | 相同Skill内容链接到Claude目录 | 新会话读取；具体工具按该客户端配置 | 文件共享不代表Codex插件也存在 |
 | Blender | 官方Blender，配置可执行文件；第三方MIT模块已收纳 | 路径/版本、实际任务env_report、资产检查与回读 | 仅头less CLI也可；不假定MCP在线 |
-| Game Studio | 支持客户端的`game-studio@openai-curated-remote`插件 | 发现真实game-studio及运行时/资产/UI/试玩入口 | 选择该Web路线时安装连接；其他客户端需自行具备等价执行工具并明确记录，不能声称已调用Game Studio |
+| Game Studio | 支持客户端的`game-studio@openai-curated-remote`插件 | 按[任务](../skills/game-production-workflows/references/runtime-selection.md#web交给game-studio接管)选择专项，运行正式构建并核对浏览器中的操作与画面 | 沿用可用的工程构建和试玩工具，说明实际入口。用户指定插件时保留该要求 |
+| HyperFrames | 可选客户端插件和项目所用 CLI，按[镜头类型](../skills/video-production-workflows/references/production-routing.md#图形与代码动画)选专项 | 实际工程可定位到同一帧，短段渲染的字体、声音与画面符合计划 | 可沿用已有渲染链或编辑器，保留用户指定的工程格式 |
 | Unreal Engine Skills for Codex | 支持客户端安装`unreal-engine-skills-for-codex`；引擎/项目侧按其unreal-mcp setup | 正确编辑器项目、真实只读工具调用、编译/PIE/保存/打包结果 | 可在引擎支持范围使用Python/CLI/手工工程操作；不把Python当打包后玩法脚本 |
 | CapCut云剪辑 | 对应客户端CapCut插件并由用户登录 | 当前工具真实可用、草稿实际保存、最终导出另验 | 用户可选本地CapCut桌面或已配置编辑工具；不把云草稿当桌面工程 |
 | 本地CapCut/桌面操作 | 配置exe，客户端提供受支持Computer Use | 真实时间线/工程/导出文件 | FFmpeg适合确定性处理；复杂可编辑工程按已选编辑器实际完成 |

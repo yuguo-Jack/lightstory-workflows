@@ -52,6 +52,19 @@ class FramePacingTests(ScratchTest):
         self.assertEqual(report["percentiles_ms"], {"p50": 50, "p95": 95, "p99": 99})
         self.assertIsNone(report["longest_over_budget"]["first_sample"])
 
+    def test_check_continuous_capture_before_counting_streaks(self):
+        path = self.root / "traversal.csv"
+        args = (GAME / "scripts/frame_pacing.py", path, "--target-fps", "60", "--frame-column", "frame")
+        path.write_text("frame,frame_ms\n76,20\n77,40\n78,25\n", encoding="utf-8")
+        report = self.cli(*args)
+        self.assertEqual(report["frame_column"], "frame")
+        self.assertEqual(report["longest_over_budget"]["frames"], 3)
+        for next_id in ("80", "76", "75", "77.5", ""):
+            path.write_text(f"frame,frame_ms\n76,20\n{next_id},40\n", encoding="utf-8")
+            with self.subTest(next_id=next_id):
+                self.assertIn("Line 3", self.cli(*args, expected=2)["error"])
+        self.assertIn("frame", self.cli(*args, "--column", "frame", expected=2)["error"])
+
     def test_invalid_data_is_not_silently_dropped(self):
         path = self.root / "bad.csv"
         for text in ("dt\n1", "dt,dt\n1,2", "frame_ms\n", "frame_ms\n1\n\n2", "frame_ms\n-2",
@@ -148,6 +161,41 @@ class MediaTests(ScratchTest):
         for flag in ("--timeout", "--expected-duration", "--duration-tolerance"):
             self.cli(VIDEO / "scripts/media_qc.py", path, flag, "nan", expected=2)
 
+    def test_container_duration_needs_evidence_and_allows_probe_rounding(self):
+        clip = self.root / "fixture"
+        clip.touch()
+        source = self.root / "plan.json"
+        source.write_text(json.dumps(plan(shot("A", 0, 8), target_duration_seconds="1/3")), encoding="utf-8")
+        stream = {"codec_type": "video", "width": 64, "height": 48, "avg_frame_rate": "24/1", "nb_read_frames": "8"}
+        for duration, expected in (("0.333333", 0), ("0.333334", 1), ("N/A", 1)):
+            info = {"streams": [stream], "format": {"duration": duration}}
+            probe = subprocess.CompletedProcess([], 0, json.dumps(info), "")
+            with self.subTest(duration=duration), patch.object(sys, "argv", ["qc", str(clip), "--plan", str(source)]), \
+                    patch.object(shutil, "which", return_value="ffprobe"), patch.object(media_qc, "run", return_value=probe), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(media_qc.main(), expected)
+                report = json.loads(out.getvalue())
+                if expected:
+                    self.assertIn("container", report["errors"][0])
+
+    @unittest.skipUnless(shutil.which("ffprobe") and shutil.which("ffmpeg"), "Requires local FFmpeg tools")
+    def test_plan_detects_audio_extending_past_delivery(self):
+        clip = self.root / "tail.mp4"
+        source = self.root / "plan.json"
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=s=64x48:r=24:d=1",
+                        "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "mpeg4", "-c:a", "aac", clip],
+                       check=True, timeout=30)
+        args = (VIDEO / "scripts/media_qc.py", clip, "--plan", source, "--check-cfr", "--require-sound")
+        for constraints in ({"target_duration_seconds": 1}, {"duration_range_seconds": [0.9, 1.1]}):
+            with self.subTest(constraints=constraints):
+                source.write_text(json.dumps(plan(shot("A", 0, 24), **constraints)), encoding="utf-8")
+                report = self.cli(*args, expected=1)
+                self.assertEqual(report["duration_seconds"], 1)
+                self.assertEqual(report["format_duration_seconds"], 2)
+                self.assertTrue(any("container" in e for e in report["errors"]))
+        source.write_text(json.dumps(plan(shot("A", 0, 24))), encoding="utf-8")
+        self.assertTrue(any("container" in w for w in self.cli(*args)["warnings"]))
+
     @unittest.skipUnless(shutil.which("ffprobe") and shutil.which("ffmpeg"), "Requires local FFmpeg tools")
     def test_real_timestamp_scan_counts_unindexed_frames_and_rejects_irregular_gaps(self):
         script = VIDEO / "scripts/media_qc.py"
@@ -169,7 +217,7 @@ class MediaTests(ScratchTest):
         script = VIDEO / "scripts/media_qc.py"
         source = self.root / "plan.json"
         output = self.root / "qc.json"
-        source.write_text(json.dumps(plan(shot("A", 0, 24))), encoding="utf-8")
+        source.write_text(json.dumps(plan(shot("A", 0, 24), target_duration_seconds=1)), encoding="utf-8")
         self.assertEqual(self.cli(VIDEO / "scripts/check_timeline.py", source)["frames"], 24)
         for name, audio in (("tone", "sine=frequency=440"), ("quiet", "anullsrc")):
             clip = self.root / f"{name}.mp4"

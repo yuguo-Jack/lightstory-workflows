@@ -12,6 +12,10 @@ import subprocess
 import sys
 
 
+# ffprobe reports format duration rounded to microseconds.
+FORMAT_ROUNDING = Fraction(1, 2_000_000)
+
+
 def run(argv: list[str], timeout: float) -> subprocess.CompletedProcess:
     return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
                           text=True, encoding='utf-8', errors='replace', timeout=timeout)
@@ -74,7 +78,7 @@ def scan_cadence(probe, path, video, rate, timeout):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('media', type=Path)
-    parser.add_argument('--plan', type=Path, help='Use checked shot plan size, FPS and frame count; implies --count-frames')
+    parser.add_argument('--plan', type=Path, help='Check size, FPS, decoded frame count and explicit container duration limits')
     parser.add_argument('--expected-size', help='WIDTHxHEIGHT')
     parser.add_argument('--expected-fps', help='24, 25, 30000/1001, etc.')
     parser.add_argument('--expected-duration', type=float, help='Seconds, compared to video duration')
@@ -101,7 +105,7 @@ def main() -> int:
                 raise FileExistsError(f'Report already exists: {args.out}')
         plan = None
         if args.plan:
-            from check_timeline import load_plan
+            from check_timeline import check_duration, load_plan
             if any(x is not None for x in (args.expected_size, args.expected_fps, args.expected_frames)):
                 raise ValueError('--plan replaces --expected-size, --expected-fps and --expected-frames')
             plan = load_plan(args.plan)
@@ -182,6 +186,20 @@ def main() -> int:
             errors.append(f'Expected FPS {wanted_fps}, got {fps}')
         if args.expected_frames is not None and frames != args.expected_frames:
             errors.append(f'Expected {args.expected_frames} frames, got {frames}')
+        format_duration = number(info.get('format', {}).get('duration'))
+        if plan and plan['duration_constraints']:
+            if format_duration is None:
+                errors.append('Cannot verify planned delivery length: container duration unavailable')
+            else:
+                try:
+                    check_duration(plan['duration_constraints'], Fraction(str(format_duration)),
+                                   subject='container', rounding=FORMAT_ROUNDING)
+                except ValueError as exc:
+                    errors.append(str(exc))
+        elif plan and format_duration is not None:
+            difference = abs(Fraction(str(format_duration)) - plan['frames'] / wanted_fps)
+            if difference > 1 / wanted_fps + FORMAT_ROUNDING:
+                warnings.append('The container differs from the planned picture length by more than one frame')
         if args.expected_duration is not None:
             tolerance = args.duration_tolerance if args.duration_tolerance is not None else max(0.05, 1 / float(fps) if fps else 0.05)
             if duration is None or abs(duration - args.expected_duration) > tolerance:
@@ -199,7 +217,7 @@ def main() -> int:
                   'video': {k: video.get(k) for k in ['index', 'codec_name', 'width', 'height', 'pix_fmt',
                       'avg_frame_rate', 'r_frame_rate', 'time_base', 'start_time', 'color_space',
                       'color_transfer', 'color_primaries', 'color_range']},
-                  'duration_seconds': duration, 'format_duration_seconds': number(info.get('format', {}).get('duration')),
+                  'duration_seconds': duration, 'format_duration_seconds': format_duration,
                   'frame_count': frames, 'count_frames_requested': args.count_frames,
                   'audio': [{k: s.get(k) for k in ['index', 'codec_name', 'sample_rate', 'channels',
                       'channel_layout', 'start_time', 'duration']} for s in audios],
